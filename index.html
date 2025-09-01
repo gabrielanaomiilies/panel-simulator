@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+  <meta charset="UTF-8" />
+  <title>Simulator Fotovoltaic – Responsive + Background meteo</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <!-- Bootstrap (opțional, doar pentru reset & form controls) -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+
+  <style>
+    :root{
+      --c1:#2e7d32;
+      --c2:#1b5e20;
+      --bg1:#e0f2f1;
+      --bg2:#a5d6a7;
+      --card:#f6fff7;
+      --muted:#5a6b5f;
+      --ring:#66bb6a;
+    }
+
+    html,body { height:100%; }
+    body{
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+      color:var(--c1);
+      margin:0;
+      /* Fallback gradient; va fi suprascris de imagine dacă e disponibilă */
+      background: linear-gradient(135deg, var(--bg1), var(--bg2));
+      background-size: cover;
+      background-position: center;
+      background-attachment: fixed;
+      padding: clamp(12px, 2.8vw, 28px);
+    }
+
+    /* Overlayer fin pentru lizibilitate peste imagini */
+    body::before{
+      content:"";
+      position: fixed;
+      inset:0;
+      background: rgba(255,255,255,.55);
+      pointer-events:none;
+      z-index:-1;
+    }
+
+    h1,h2,h3{ color:var(--c2); text-shadow: 0 1px 2px #a5d6a7; }
+    h1{ font-size: clamp(1.3rem, 1rem + 1.6vw, 2rem); margin-bottom: .8rem;}
+    h2{ font-size: clamp(1.1rem, 1rem + 1.2vw, 1.6rem); margin: 1.1rem 0 .6rem; }
+    h3{ font-size: clamp(1rem, .9rem + 1vw, 1.3rem); margin: .8rem 0 .5rem; }
+
+    /* Layout responsive pe grid */
+    .layout{
+      display:grid;
+      grid-template-columns: 1fr 340px;
+      gap: clamp(14px, 2.4vw, 28px);
+      align-items:start;
+      max-width: 1180px;
+      margin-inline:auto;
+    }
+    @media (max-width: 992px){
+      .layout{ grid-template-columns: 1fr; }
+    }
+
+    .cardx{
+      background: var(--card);
+      border: 1px solid #cfe9cf;
+      border-radius: 14px;
+      box-shadow: 0 8px 24px rgba(50,105,65,.14);
+      padding: clamp(12px, 2.2vw, 20px);
+      backdrop-filter: blur(1px);
+    }
+
+    .form-grid{ display:grid; gap: clamp(10px, 1.6vw, 18px); }
+    .form-2col{
+      display:grid;
+      grid-template-columns: repeat(2, minmax(0,1fr));
+      gap: clamp(10px, 1.6vw, 18px);
+    }
+    @media (max-width: 680px){ .form-2col{ grid-template-columns: 1fr; } }
+
+    label{ font-weight:600; color:var(--c1); }
+    input[type="number"], select{
+      width:100%;
+      padding:.55rem .7rem;
+      border:2px solid #bfe5bf;
+      border-radius:10px;
+      font-size: clamp(.95rem, .9rem + .2vw, 1rem);
+      outline:none;
+      background:#fff;
+    }
+    input[type="number"]:focus, select:focus{
+      border-color: var(--ring);
+      box-shadow: 0 0 0 3px #66bb6a40;
+    }
+    button.btnx{
+      background: var(--ring);
+      color:white;
+      border:none;
+      padding:.65rem 1.1rem;
+      border-radius: 10px;
+      font-weight:700;
+      font-size: clamp(.95rem, .9rem + .3vw, 1.05rem);
+      box-shadow: 0 10px 18px #66bb6a50;
+      cursor:pointer;
+    }
+    button.btnx:hover{ filter: brightness(.95); transform: translateY(-1px); }
+
+    .chart-wrap{ height: clamp(240px, 36vw, 400px); }
+    .chart-wrap canvas{ width:100% !important; height:100% !important; }
+
+    .chart-wrap-sm{ height: clamp(200px, 30vw, 320px); }
+    .chart-wrap-sm canvas{ width:100% !important; height:100% !important; }
+
+    ul.badges{ padding-left:1rem; }
+    ul.badges li{ margin:.35rem 0; font-weight:700; color:var(--c2); }
+
+    .sidebar > *{ width:100%; }
+    .sidebar .cardx + .cardx{ margin-top: clamp(12px, 2vw, 18px); }
+
+    .explain{
+      max-height: 260px;
+      overflow:auto;
+      border:1px dashed #bfe5bf;
+      border-radius: 10px;
+      padding:.6rem .8rem;
+      background: #ffffffa8;
+    }
+    .muted{ color:var(--muted); font-style: italic; }
+    .stack{ display:grid; gap: .6rem; }
+    .gap-lg{ gap: clamp(12px, 2vw, 20px); }
+  </style>
+</head>
+
+<body>
+  <header class="layout" style="margin-bottom: .6rem;">
+    <div><h1>Simulator Fotovoltaic (responsive)</h1></div>
+  </header>
+
+  <main class="layout">
+    <!-- CONȚINUT -->
+    <section class="cardx stack gap-lg" aria-label="Simulator principal">
+      <!-- Config/Constante -->
+      <details open class="cardx" style="background:#fff; border-color:#d7efd7;">
+        <summary><strong>Constante & ipoteze (config)</strong></summary>
+        <div class="form-2col" style="margin-top:.8rem">
+          <div><label>Putere panou (kW)</label><input type="number" step="0.01" id="cfg_p_panou" value="0.40"></div>
+          <div><label>Randament BOS</label><input type="number" step="0.01" id="cfg_rand_bos" value="0.85"></div>
+          <div><label>Degradare/an</label><input type="number" step="0.001" id="cfg_deg_an" value="0.005"></div>
+          <div><label>Preț rețea (RON/kWh)</label><input type="number" step="0.01" id="cfg_pret_kwh_retea" value="0.8"></div>
+          <div><label>Preț vânzare (RON/kWh)</label><input type="number" step="0.01" id="cfg_pret_kwh_vanz" value="0.5"></div>
+          <div><label>Cost sistem (EUR/kWp)</label><input type="number" step="1" id="cfg_cost_kwp_eur" value="900"></div>
+          <div><label>Curs RON/EUR</label><input type="number" step="0.01" id="cfg_curs" value="5.0"></div>
+          <div><label>Eficiență baterie</label><input type="number" step="0.01" id="cfg_eta_bat" value="0.85"></div>
+        </div>
+      </details>
+
+      <!-- PAS 1: consum -->
+      <section class="cardx">
+        <h2>1) Consum (ultimele 3 luni)</h2>
+        <div class="form-2col">
+          <div><label>Luna 1 (kWh)</label><input type="number" id="luna1" min="0"></div>
+          <div><label>Luna 2 (kWh)</label><input type="number" id="luna2" min="0"></div>
+          <div><label>Luna 3 (kWh)</label><input type="number" id="luna3" min="0"></div>
+          <div class="d-flex align-items-end"><button class="btnx" id="btn-consum">Calculează consum anual</button></div>
+        </div>
+        <p id="consum-total" class="mt-2"></p>
+      </section>
+
+      <!-- PAS 2: sistem -->
+      <section class="cardx">
+        <h2>2) Sistem fotovoltaic</h2>
+        <div class="form-grid">
+          <div class="form-2col">
+            <div><label>Suprafață acoperiș (m²)</label><input id="suprafata" type="number" min="1"></div>
+            <div><label>Înclinare (°)</label><input id="inclinatie" type="number" min="5" max="60" value="35"></div>
+            <div><label>Lungime panou (m)</label><input id="lungimePanou" type="number" step="0.01" value="1.72"></div>
+            <div><label>Lățime panou (m)</label><input id="latimePanou" type="number" step="0.01" value="1.13"></div>
+            <div>
+              <label>Vechime panou</label>
+              <select id="vechime">
+                <option value="0">Nou</option><option value="1">1 an</option><option value="2">2 ani</option>
+                <option value="3">3 ani</option><option value="5">5 ani</option><option value="10">10 ani</option>
+                <option value="15">15 ani</option><option value="20">20 ani</option>
+              </select>
+            </div>
+            <div>
+              <label>Locație (județ)</label>
+              <select id="oras"></select>
+            </div>
+            <div>
+              <label>Orientare acoperiș</label>
+              <select id="orientare">
+                <option value="1">Sud (ideal)</option>
+                <option value="0.95">Sud-Est / Sud-Vest</option>
+                <option value="0.85">Est / Vest</option>
+                <option value="0.6">Nord</option>
+              </select>
+            </div>
+            <div>
+              <label>Umbrire</label>
+              <select id="umbrire">
+                <option value="1">Fără umbrire</option>
+                <option value="0.9">Mică</option>
+                <option value="0.75" selected>Medie</option>
+                <option value="0.5">Mare</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="d-flex gap-2">
+            <button id="btn-produs" class="btnx">Calculează producția și compară</button>
+            <button id="btn-reset" class="btnx" style="background:#8bc34a">Reset</button>
+          </div>
+
+          <div class="explain">
+            <strong>Pași calculați:</strong>
+            <div id="pas-out" class="stack"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- PAS 3: strategie + rezultate + grafice -->
+      <section class="cardx">
+        <h2>3) Compară & recomandări</h2>
+        <div class="form-2col">
+          <div>
+            <label>Strategie surplus</label>
+            <select id="strategie">
+              <option value="retea">Injectare în rețea (vânzare)</option>
+              <option value="baterii">Stocare în baterii</option>
+            </select>
+          </div>
+          <div>
+            <label>Capacitate baterie (kWh) – opțional</label>
+            <input type="number" step="0.1" id="bat_kwh" placeholder="ex. 5">
+          </div>
+        </div>
+
+        <p class="mt-2" id="rezultat-comparatie"></p>
+        <p id="recuperare"></p>
+
+        <ul id="recomandari" class="badges"></ul>
+
+        <div class="chart-wrap"><canvas id="comparatieChart"></canvas></div>
+      </section>
+    </section>
+
+    <!-- SIDEBAR -->
+    <aside class="sidebar">
+      <section class="cardx">
+        <h3>🕐 Profil orar de utilizare</h3>
+        <div class="form-2col">
+          <div>
+            <label>De la ora</label>
+            <select id="interval-start">
+              <option value="7">07:00</option><option value="8">08:00</option><option value="9">09:00</option>
+              <option value="10">10:00</option><option value="11">11:00</option><option value="12">12:00</option>
+              <option value="13">13:00</option><option value="14">14:00</option><option value="15">15:00</option>
+              <option value="16">16:00</option><option value="17">17:00</option><option value="18">18:00</option>
+              <option value="19">19:00</option><option value="20">20:00</option>
+            </select>
+          </div>
+          <div>
+            <label>până la ora</label>
+            <select id="interval-end">
+              <option value="7">07:00</option><option value="8">08:00</option><option value="9">09:00</option>
+              <option value="10">10:00</option><option value="11">11:00</option><option value="12">12:00</option>
+              <option value="13">13:00</option><option value="14">14:00</option><option value="15">15:00</option>
+              <option value="16">16:00</option><option value="17">17:00</option><option value="18">18:00</option>
+              <option value="19">19:00</option><option value="20">20:00</option>
+            </select>
+          </div>
+        </div>
+
+        <p id="estimareProducție" style="font-weight:600; margin:.4rem 0;"></p>
+        <div class="chart-wrap-sm"><canvas id="graficOrar"></canvas></div>
+        <p id="recomandareOrara" class="muted"></p>
+      </section>
+
+      <section class="cardx">
+        <h3>🌤️ Vreme (context simulare)</h3>
+        <p id="weather-data" class="muted">[Vremea va apărea aici]</p>
+      </section>
+    </aside>
+  </main>
+
+  <script>
+    /* IRADIAȚIE MEDIE SPECIFICĂ (kWh/kWp/an) PE JUDEȚE */
+    const radiatie = {
+      "Alba":1200,"Arad":1250,"Argeș":1150,"Bacău":1150,"Bihor":1250,"Bistrița-Năsăud":1150,"Botoșani":1100,"Brașov":1100,"Brăila":1250,
+      "Buzău":1200,"Caraș-Severin":1250,"Călărași":1300,"Cluj":1100,"Constanța":1300,"Covasna":1100,"Dâmbovița":1150,"Dolj":1300,"Galați":1250,
+      "Giurgiu":1300,"Gorj":1200,"Harghita":1050,"Hunedoara":1150,"Ialomița":1300,"Iași":1150,"Ilfov":1250,"Maramureș":1100,"Mehedinți":1300,
+      "Mureș":1100,"Neamț":1150,"Olt":1300,"Prahova":1200,"Satu Mare":1200,"Sălaj":1150,"Sibiu":1150,"Suceava":1100,"Teleorman":1300,
+      "Timiș":1250,"Tulcea":1300,"Vaslui":1150,"Vâlcea":1200,"Vrancea":1200,"București":1250
+    };
+
+    /* CONFIG APLICATIE */
+    const CFG = {
+      get P_PANOU_KW(){ return +el('cfg_p_panou').value || 0.4; },
+      get RAND_BOS(){ return +el('cfg_rand_bos').value || 0.85; },
+      get DEGR_AN(){ return +el('cfg_deg_an').value || 0.005; },
+      get PRET_KWH_RETEA(){ return +el('cfg_pret_kwh_retea').value || 0.8; },
+      get PRET_KWH_VANZ(){ return +el('cfg_pret_kwh_vanz').value || 0.5; },
+      get COST_KWP_EUR(){ return +el('cfg_cost_kwp_eur').value || 900; },
+      get CURS(){ return +el('cfg_curs').value || 5.0; },
+      get ETA_BAT(){ return +el('cfg_eta_bat').value || 0.85; },
+    };
+
+    /* UTILS */
+    const apiKey = 'a4c5ef974245c523e7969c9799bc9780'; // OpenWeatherMap
+    const el = id => document.getElementById(id);
+    function formatRON(x){ return new Intl.NumberFormat('ro-RO',{maximumFractionDigits:0}).format(x) + ' RON'; }
+
+    /* IMAGINI METEO PENTRU BACKGROUND (pune imaginile în /img/) */
+    const imaginiVreme = {
+      Clear:  { zi: "img/soare.jpg",       noapte: "img/luna.jpg" },
+      Clouds: { zi: "img/nori.jpg",        noapte: "img/nori_noapte.jpg" },
+      Rain:   { zi: "img/ploaie1.jpg",     noapte: "img/ploaie1.jpg" },
+      Drizzle:{ zi: "img/ploaie2.jpg",     noapte: "img/ploaie2.jpg" },
+      Thunderstorm:{ zi:"img/ploaie3.jpg", noapte:"img/ploaie3.jpg" },
+      Snow:   { zi: "img/zapada.jpg",      noapte: "img/zapada_noapte.jpg" },
+      Mist:   { zi: "img/ceata.jpg",       noapte: "img/ceata_noapte.jpg" }
+    };
+
+    function esteZi(data){ const { dt, sys:{sunrise, sunset} } = data; return dt >= sunrise && dt < sunset; }
+
+    async function actualizeazaFundal(judet){
+      try{
+        const url = `https://api.openweathermap.org/data/2.5/weather?q=${encodeURIComponent(judet)},RO&appid=${apiKey}&units=metric&lang=ro`;
+        const r = await fetch(url); const d = await r.json();
+        const conditie = (d.weather && d.weather[0] && d.weather[0].main) || "Clear";
+        const zi = esteZi(d);
+        const imgObj = imaginiVreme[conditie] || imaginiVreme["Clear"];
+        const img = zi ? imgObj.zi : imgObj.noapte;
+
+        document.body.style.backgroundImage = `url('${img}')`;
+        el('weather-data').textContent = `Vreme în ${judet}: ${d.weather[0].description}, ${Math.round(d.main.temp)}°C, umiditate ${d.main.humidity}%, vânt ${d.wind.speed} m/s.`;
+      }catch(e){
+        // dacă nu reușește, rămâne gradientul
+      }
+    }
+
+    /* LOAD */
+    window.addEventListener('load', () => {
+      const orasSelect = el('oras');
+      Object.keys(radiatie).forEach(j => {
+        const opt = document.createElement('option');
+        opt.value = j; opt.textContent = j;
+        orasSelect.appendChild(opt);
+      });
+      orasSelect.value = 'București';
+
+      if ("geolocation" in navigator) {
+        navigator.geolocation.getCurrentPosition(async pos => {
+          const judetGeoloc = await reverseGeocode(pos.coords.latitude, pos.coords.longitude);
+          if (judetGeoloc && radiatie[judetGeoloc] !== undefined) {
+            orasSelect.value = judetGeoloc;
+            getWeather(judetGeoloc);
+            actualizeazaFundal(judetGeoloc);
+          } else {
+            getWeather('București');
+            actualizeazaFundal('București');
+          }
+        }, () => { getWeather('București'); actualizeazaFundal('București'); });
+      } else { getWeather('București'); actualizeazaFundal('București'); }
+
+      el('oras').addEventListener('change', e => { getWeather(e.target.value); actualizeazaFundal(e.target.value); });
+      el('btn-consum').addEventListener('click', calculeazaConsumAnual);
+      el('btn-produs').addEventListener('click', calculeazaTot);
+      el('btn-reset').addEventListener('click', resetAll);
+      el('strategie').addEventListener('change', calculeazaTot);
+      el('interval-start').addEventListener('change', calculeazaTot);
+      el('interval-end').addEventListener('change', calculeazaTot);
+      ['cfg_p_panou','cfg_rand_bos','cfg_deg_an','cfg_pret_kwh_retea','cfg_pret_kwh_vanz','cfg_cost_kwp_eur','cfg_curs','cfg_eta_bat']
+        .forEach(id => el(id).addEventListener('change', calculeazaTot));
+    });
+
+    async function reverseGeocode(lat, lon){
+      try{
+        const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}&accept-language=ro`;
+        const r = await fetch(url); const d = await r.json();
+        if (d.address && d.address.county){
+          return d.address.county.replace('Județul ','').trim();
+        }
+        return null;
+      }catch{ return null; }
+    }
+
+    async function getWeather(judet){
+      try{
+        const url = `https://api.openweathermap.org/data/2.5/weather?q=${encodeURIComponent(judet)},RO&appid=${apiKey}&units=metric&lang=ro`;
+        const r = await fetch(url); const d = await r.json();
+        if (d.weather && d.weather.length){
+          el('weather-data').textContent = `Vreme în ${judet}: ${d.weather[0].description}, ${Math.round(d.main.temp)}°C, umiditate ${d.main.humidity}%, vânt ${d.wind.speed} m/s.`;
+        }
+      }catch{
+        el('weather-data').textContent = '[Datele meteo nu sunt disponibile]';
+      }
+    }
+
+    /* LOGICĂ PRINCIPALĂ */
+    let consumAnualGlobal = 0;
+    let myChart = null, orarChart = null;
+
+    function calculeazaConsumAnual(){
+      const l1 = +el('luna1').value || 0, l2 = +el('luna2').value || 0, l3 = +el('luna3').value || 0;
+      if (l1+l2+l3 === 0){ alert('Introduceți măcar o valoare!'); return; }
+      const medie = (l1+l2+l3)/3;
+      consumAnualGlobal = medie*12;
+      el('consum-total').textContent = `Consum lunar mediu: ${medie.toFixed(1)} kWh • Consum anual estimat: ${consumAnualGlobal.toFixed(0)} kWh.`;
+    }
+
+    function resetAll(){
+      consumAnualGlobal = 0;
+      el('consum-total').textContent = '';
+      el('rezultat-comparatie').textContent = '';
+      el('recuperare').textContent = '';
+      el('recomandari').innerHTML = '';
+      el('pas-out').innerHTML = '';
+      destroyCharts();
+    }
+
+    function destroyCharts(){
+      if (myChart){ myChart.destroy(); myChart = null; }
+      if (orarChart){ orarChart.destroy(); orarChart = null; }
+    }
+
+    function calculeazaTot(){
+      if (!consumAnualGlobal){ alert('Calculează mai întâi consumul anual!'); return; }
+
+      const sup = +el('suprafata').value || 0;
+      if (sup <= 0){ alert('Introdu o suprafață validă.'); return; }
+
+      const inclin = +el('inclinatie').value || 35;
+      const oras = el('oras').value;
+      const orient = +el('orientare').value;
+      const umbr = +el('umbrire').value;
+      const vechime = +el('vechime').value;
+
+      const L = +el('lungimePanou').value || 1.72;
+      const W = +el('latimePanou').value || 1.13;
+      const h = L * Math.sin(inclin * Math.PI/180);
+      const d = h / Math.tan(inclin * Math.PI/180);
+      const footprint = L + d;
+
+      const nrPanouri = Math.max(0, Math.floor(sup / footprint));
+      const P_panou = CFG.P_PANOU_KW;
+      const randTotal = CFG.RAND_BOS * Math.pow(1 - CFG.DEGR_AN, vechime);
+      const kWh_kWp = radiatie[oras] || 1150;
+      const kWp_total = nrPanouri * P_panou;
+
+      const productie = kWp_total * kWh_kWp * orient * umbr * randTotal;
+
+      const acoperire = (productie / consumAnualGlobal) * 100;
+      const surplus = Math.max(0, productie - consumAnualGlobal);
+      const deficit = Math.max(0, consumAnualGlobal - productie);
+
+      const strat = el('strategie').value;
+      const batKWh = +el('bat_kwh').value || 0;
+      let castigAnualRON = 0;
+      let explicatieStrategie = '';
+
+      if (strat === 'retea'){
+        castigAnualRON = surplus * CFG.PRET_KWH_VANZ;
+        explicatieStrategie = `Strategie: vânzare în rețea • Surplus: ${surplus.toFixed(0)} kWh • Venit estimat: ${formatRON(castigAnualRON)}.`;
+      }else{
+        const surplusZi = surplus / 365;
+        const depozitZi = Math.min(batKWh, surplusZi) * CFG.ETA_BAT;
+        const energieUtilaAn = depozitZi * 365;
+        castigAnualRON = energieUtilaAn * CFG.PRET_KWH_RETEA;
+        explicatieStrategie = `Strategie: stocare • Energie utilă anuală ~${energieUtilaAn.toFixed(0)} kWh • Economie estimată: ${formatRON(castigAnualRON)}.`;
+      }
+
+      const economieAnualaRON = Math.min(productie, consumAnualGlobal) * CFG.PRET_KWH_RETEA;
+      const totalCastigRON = economieAnualaRON + castigAnualRON;
+
+      const costSistemRON = kWp_total * CFG.COST_KWP_EUR * CFG.CURS;
+      const aniRecuperare = totalCastigRON > 0 ? (costSistemRON / totalCastigRON) : Infinity;
+
+      el('rezultat-comparatie').textContent =
+        `Acoperire consum: ${acoperire.toFixed(1)}%. ${explicatieStrategie}`;
+      el('recuperare').textContent =
+        `Cost estimativ sistem: ${formatRON(costSistemRON)} • Economii+venit/an: ${formatRON(totalCastigRON)} • Payback: ${aniRecuperare === Infinity ? 'nedefinit' : aniRecuperare.toFixed(1)+' ani'}.`;
+
+      const rec = el('recomandari'); rec.innerHTML = '';
+      if (deficit > 0){
+        rec.innerHTML += '<li>Crește puterea instalată sau mută consumul pe intervalele cu producție.</li>';
+        rec.innerHTML += '<li>Verifică orientarea și umbrirea; impact ridicat.</li>';
+      }else{
+        rec.innerHTML += '<li>Ai surplus: decide între injecție în rețea și stocare.</li>';
+        rec.innerHTML += '<li>Programează consumatorii mari în fereastra cu producție maximă.</li>';
+      }
+
+      const out = [
+        `h = ${h.toFixed(2)} m`,
+        `d = ${d.toFixed(2)} m`,
+        `Pas (L+d) = ${footprint.toFixed(2)} m • Panouri = ${nrPanouri}`,
+        `Putere instalată = ${kWp_total.toFixed(2)} kWp (P_panou=${P_panou} kW)`,
+        `Randament total = ${randTotal.toFixed(3)}`,
+        `Producție anuală = ${productie.toFixed(0)} kWh (kWh/kWp=${kWh_kWp}, orient=${orient}, umbrire=${umbr})`,
+        `Acoperire = ${acoperire.toFixed(1)}% • Surplus=${surplus.toFixed(0)} kWh • Deficit=${deficit.toFixed(0)} kWh`
+      ];
+      el('pas-out').innerHTML = '<ul class="mb-0"><li>' + out.join('</li><li>') + '</li></ul>';
+
+      calculeazaUtilizareOrara(kWp_total, kWh_kWp, randTotal, orient, umbr);
+      deseneazaGraficComparatie(consumAnualGlobal, productie, surplus);
+    }
+
+    function calculeazaUtilizareOrara(kWp, kWh_kWp, rand, orient, umbr){
+      const start = +el('interval-start').value;
+      const end = +el('interval-end').value;
+      if (isNaN(start)||isNaN(end)||start>=end){ return; }
+
+      const prodZi = (kWp * kWh_kWp * rand * orient * umbr) / 365;
+
+      const profil = {7:0,8:0.05,9:0.10,10:0.15,11:0.2,12:0.2,13:0.15,14:0.1,15:0.05,16:0.03,17:0.02,18:0,19:0,20:0};
+      const ore = [];
+      let inInterval = 0;
+      for (let h=7; h<=20; h++){
+        const ph = prodZi * (profil[h]||0);
+        ore.push({ora:h, val:ph});
+        if (h>=start && h<=end) inInterval += ph;
+      }
+      el('estimareProducție').textContent = `Estimare producție între ${start}:00–${end}:00: ${inInterval.toFixed(2)} kWh/zi.`;
+
+      let bestSum = 0, bestStart = 7;
+      for (let i=0; i<=ore.length-3; i++){
+        const s = ore[i].val + ore[i+1].val + ore[i+2].val;
+        if (s>bestSum){ bestSum = s; bestStart = ore[i].ora; }
+      }
+      el('recomandareOrara').textContent = `Recomandare: programează consumatorii între ${bestStart}:00–${bestStart+2}:00 (≈ ${bestSum.toFixed(2)} kWh/zi).`;
+
+      const ctx = document.getElementById('graficOrar').getContext('2d');
+      if (orarChart) orarChart.destroy();
+      orarChart = new Chart(ctx,{
+        type:'bar',
+        data:{ labels: ore.map(o=>o.ora.toString()), datasets:[{ label:'kWh/oră', data: ore.map(o=>o.val.toFixed(2)) }] },
+        options:{ responsive:true, maintainAspectRatio:false, plugins:{ legend:{ display:false } }, scales:{ y:{ beginAtZero:true } } }
+      });
+    }
+
+    function deseneazaGraficComparatie(consum, productie){
+      const ctx = document.getElementById('comparatieChart').getContext('2d');
+      if (myChart) myChart.destroy();
+      myChart = new Chart(ctx,{
+        type:'bar',
+        data:{
+          labels:['Consum anual (kWh)','Producție anuală (kWh)','Diferență (kWh)'],
+          datasets:[{ label:'kWh', data:[consum.toFixed(0), productie.toFixed(0), (productie-consum).toFixed(0)] }]
+        },
+        options:{ responsive:true, maintainAspectRatio:false, plugins:{ legend:{ display:false } }, scales:{ y:{ beginAtZero:true } } }
+      });
+    }
+  </script>
+</body>
+</html>
